@@ -192,9 +192,10 @@ pub fn waves(cv: &mut Canvas) {
         let f2 = cv.rng.uniform(2.5, 5.0);
         let p1 = cv.rng.uniform(0.0, TAU);
         let p2 = cv.rng.uniform(0.0, TAU);
-        let mut top: Vec<Pt> = Vec::with_capacity(364);
-        for s in 0..=360 {
-            let x = w * s as f64 / 360.0;
+        const SEGS: usize = 120;
+        let mut top: Vec<Pt> = Vec::with_capacity(SEGS + 4);
+        for s in 0..=SEGS {
+            let x = w * s as f64 / SEGS as f64;
             let t = x / w;
             let y = base
                 + slope * (x - w / 2.0)

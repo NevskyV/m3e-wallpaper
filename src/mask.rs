@@ -10,7 +10,6 @@ impl Mask {
         Mask { w, h, d: vec![0u8; w * h] }
     }
 
-    /// Закрашивает пиксели строки `y`, центры которых лежат в [xa, xb).
     fn span(&mut self, y: i64, xa: f64, xb: f64, v: u8) {
         if y < 0 || y >= self.h as i64 {
             return;
@@ -32,7 +31,6 @@ impl Mask {
         self.d[a..=b].fill(v);
     }
 
-    /// Заливка полигона (правило ненулевой обмотки), выборка в центрах пикселей.
     pub fn fill_polygon(&mut self, pts: &[(f64, f64)], v: u8) {
         let n = pts.len();
         if n < 3 {
@@ -118,7 +116,6 @@ impl Mask {
         ])
     }
 
-    /// Отрезок с круглыми концами.
     pub fn line_round(&mut self, a: (f64, f64), b: (f64, f64), width: f64, v: u8) {
         let r = width / 2.0;
         if let Some(q) = Mask::segment_quad(a, b, r) {
@@ -128,7 +125,6 @@ impl Mask {
         self.fill_disc(b.0, b.1, r, v);
     }
 
-    /// Замкнутая ломаная заданной толщины с круглыми стыками.
     pub fn stroke_closed(&mut self, pts: &[(f64, f64)], width: f64, v: u8) {
         let n = pts.len();
         let r = width / 2.0;
@@ -156,7 +152,6 @@ impl Mask {
         }
     }
 
-    /// Аналог функции point(...) из Pillow: ниже lo -> 0, выше hi -> 255, между — линейно.
     pub fn ramp_table(lo: i32, hi: i32) -> [u8; 256] {
         let mut t = [0u8; 256];
         for v in 0..256i32 {
@@ -172,89 +167,167 @@ impl Mask {
     }
 
     pub fn blurred(&self, sigma: f64) -> Mask {
-        let mut buf: Vec<f32> = self.d.iter().map(|&v| v as f32).collect();
-        blur_f32(&mut buf, self.w, self.h, sigma);
-        let d: Vec<u8> = buf.iter().map(|&v| (v + 0.5).clamp(0.0, 255.0) as u8).collect();
+        let len = self.w * self.h;
+        let mut buf = Vec::with_capacity(len);
+        for &v in &self.d {
+            buf.push(v as f32);
+        }
+        gaussian_blur_f32(&mut buf, self.w, self.h, sigma);
+        let mut d = Vec::with_capacity(len);
+        for &v in &buf {
+            d.push((v + 0.5).clamp(0.0, 255.0) as u8);
+        }
+        Mask { w: self.w, h: self.h, d }
+    }
+
+    pub fn blurred_fast(&self, sigma: f64) -> Mask {
+        if sigma < 8.0 || self.w < 64 || self.h < 64 {
+            return self.blurred(sigma);
+        }
+        let scale = 4;
+        let sw = self.w.div_ceil(scale);
+        let sh = self.h.div_ceil(scale);
+        let mut small = Vec::with_capacity(sw * sh);
+        for y in 0..sh {
+            let src_y = (y * scale).min(self.h - 1);
+            for x in 0..sw {
+                let src_x = (x * scale).min(self.w - 1);
+                small.push(self.d[src_y * self.w + src_x] as f32);
+            }
+        }
+        let ssigma = sigma / scale as f64;
+        gaussian_blur_f32(&mut small, sw, sh, ssigma);
+        let mut d = Vec::with_capacity(self.w * self.h);
+        for y in 0..self.h {
+            let sy = (y as f32 / scale as f32).min(sh as f32 - 1.0);
+            let sy0 = sy.floor() as usize;
+            let sy1 = (sy0 + 1).min(sh - 1);
+            let fy = sy - sy0 as f32;
+            for x in 0..self.w {
+                let sx = (x as f32 / scale as f32).min(sw as f32 - 1.0);
+                let sx0 = sx.floor() as usize;
+                let sx1 = (sx0 + 1).min(sw - 1);
+                let fx = sx - sx0 as f32;
+                let v00 = small[sy0 * sw + sx0];
+                let v01 = small[sy0 * sw + sx1];
+                let v10 = small[sy1 * sw + sx0];
+                let v11 = small[sy1 * sw + sx1];
+                let v0 = v00 + (v01 - v00) * fx;
+                let v1 = v10 + (v11 - v10) * fx;
+                let v = v0 + (v1 - v0) * fy;
+                d.push((v + 0.5).clamp(0.0, 255.0) as u8);
+            }
+        }
         Mask { w: self.w, h: self.h, d }
     }
 }
 
-// ───────────── гауссово размытие через три прохода box-blur ─────────────
+// ────────────────── IIR Recursive Gaussian (Young & van Vliet) ──────────────
+// O(1) per pixel regardless of sigma. Massive win for large sigma at high res.
 
-fn boxes_for_gauss(sigma: f64, n: usize) -> Vec<usize> {
-    let nf = n as f64;
-    let w_ideal = (12.0 * sigma * sigma / nf + 1.0).sqrt();
-    let mut wl = w_ideal.floor() as i64;
-    if wl % 2 == 0 {
-        wl -= 1;
-    }
-    if wl < 1 {
-        wl = 1;
-    }
-    let wu = wl + 2;
-    let wlf = wl as f64;
-    let m_ideal = (12.0 * sigma * sigma - nf * wlf * wlf - 4.0 * nf * wlf - 3.0 * nf) / (-4.0 * wlf - 4.0);
-    let m = m_ideal.round() as i64;
-    let mut out = Vec::with_capacity(n);
-    for i in 0..n {
-        let b = if (i as i64) < m { wl } else { wu };
-        out.push(b as usize);
-    }
-    out
+struct IirCoeffs {
+    a0: f32, a1: f32, a2: f32, a3: f32,
+    b1: f32, b2: f32,
 }
 
-fn box_line(src: &[f32], dst: &mut [f32], r: usize) {
-    let l = src.len() as i64;
-    let ri = r as i64;
-    let at = |i: i64| -> f32 {
-        let j = if i < 0 {
-            0
-        } else if i >= l {
-            l - 1
-        } else {
-            i
-        };
-        src[j as usize]
+fn iir_coeffs(sigma: f64) -> IirCoeffs {
+    let s = sigma as f32;
+    if s <= 0.5 {
+        return IirCoeffs { a0: 1.0, a1: 0.0, a2: 0.0, a3: 0.0, b1: 0.0, b2: 0.0 };
+    }
+    let q = if s < 2.5 {
+        3.97156 - 4.14554 * s.sqrt() + 2.14231 * s - 0.43273 * s * s.sqrt() + 0.03443 * s * s
+    } else {
+        0.98711 * s - 0.96330
     };
-    let mut sum = 0.0f32;
-    for k in -ri..=ri {
-        sum += at(k);
-    }
-    let inv = 1.0f32 / ((2 * r + 1) as f32);
-    for i in 0..l {
-        dst[i as usize] = sum * inv;
-        sum += at(i + ri + 1) - at(i - ri);
+    let q2 = q * q;
+    let q3 = q2 * q;
+
+    let b1 = -4.0 * q;
+    let b2 = 6.0 * q2;
+    let b3 = -4.0 * q3;
+    let b4 = q3 * q;
+
+    let a0 = 1.0 - b1 - b2 - b3 - b4;
+    let a1 = b1 + 2.0 * b2 + 3.0 * b3 + 4.0 * b4;
+    let a2 = -(b2 + 3.0 * b3 + 6.0 * b4);
+    let a3 = b3 + 4.0 * b4;
+
+    let scale = 1.0 / (a0 + a1 + a2 + a3);
+
+    IirCoeffs {
+        a0: a0 * scale,
+        a1: a1 * scale,
+        a2: a2 * scale,
+        a3: a3 * scale,
+        b1: -b1,
+        b2: -b2,
     }
 }
 
-fn blur_f32(buf: &mut Vec<f32>, w: usize, h: usize, sigma: f64) {
+fn iir_horizontal_pass(buf: &mut [f32], w: usize, h: usize, c: &IirCoeffs) {
+    let a0 = c.a0;
+    let a1 = c.a1;
+    let a2 = c.a2;
+    let a3 = c.a3;
+    let b1 = c.b1;
+    let b2 = c.b2;
+
+    for y in 0..h {
+        let row = &mut buf[y * w..(y + 1) * w];
+        let mut y1 = 0.0f32;
+        let mut y2 = 0.0f32;
+        let mut x1 = 0.0f32;
+        let mut x2 = 0.0f32;
+        let mut x3 = 0.0f32;
+        for x in 0..w {
+            let x0 = row[x];
+            let out = a0 * x0 + a1 * x1 + a2 * x2 + a3 * x3 + b1 * y1 + b2 * y2;
+            x3 = x2;
+            x2 = x1;
+            x1 = x0;
+            y2 = y1;
+            y1 = out;
+            row[x] = out;
+        }
+        y1 = 0.0;
+        y2 = 0.0;
+        x1 = 0.0;
+        x2 = 0.0;
+        x3 = 0.0;
+        for x in (0..w).rev() {
+            let x0 = row[x];
+            let out = a0 * x0 + a1 * x1 + a2 * x2 + a3 * x3 + b1 * y1 + b2 * y2;
+            x3 = x2;
+            x2 = x1;
+            x1 = x0;
+            y2 = y1;
+            y1 = out;
+            row[x] = out;
+        }
+    }
+}
+
+fn iir_vertical_pass(buf: &mut [f32], w: usize, h: usize, c: &IirCoeffs) {
+    let mut tmp = vec![0f32; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            tmp[x * h + y] = buf[y * w + x];
+        }
+    }
+    iir_horizontal_pass(&mut tmp, h, w, c);
+    for y in 0..h {
+        for x in 0..w {
+            buf[y * w + x] = tmp[x * h + y];
+        }
+    }
+}
+
+fn gaussian_blur_f32(buf: &mut Vec<f32>, w: usize, h: usize, sigma: f64) {
     if w == 0 || h == 0 || sigma <= 0.0 {
         return;
     }
-    let boxes = boxes_for_gauss(sigma, 3);
-    let longest = w.max(h);
-    let mut tmp = vec![0f32; longest];
-    let mut line = vec![0f32; longest];
-    for b in boxes {
-        let r = (b - 1) / 2;
-        if r == 0 {
-            continue;
-        }
-        // по горизонтали
-        for y in 0..h {
-            let row = &mut buf[y * w..(y + 1) * w];
-            box_line(row, &mut tmp[..w], r);
-            row.copy_from_slice(&tmp[..w]);
-        }
-        // по вертикали
-        for x in 0..w {
-            for y in 0..h {
-                line[y] = buf[y * w + x];
-            }
-            box_line(&line[..h], &mut tmp[..h], r);
-            for y in 0..h {
-                buf[y * w + x] = tmp[y];
-            }
-        }
-    }
+    let c = iir_coeffs(sigma);
+    iir_horizontal_pass(buf, w, h, &c);
+    iir_vertical_pass(buf, w, h, &c);
 }

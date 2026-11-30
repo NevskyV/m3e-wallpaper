@@ -242,7 +242,7 @@ impl Canvas {
 
     /// Копия маски, сдвинутая внутрь на ~d px, с плавно скруглёнными углами.
     fn inset(&self, fill: &Mask, d: f64) -> Mask {
-        let mut m = fill.blurred((d / 0.77).max(1.0));
+        let mut m = fill.blurred_fast((d / 0.77).max(1.0));
         m.apply_lut(&Mask::ramp_table(190, 215));
         m
     }
@@ -252,7 +252,7 @@ impl Canvas {
         if sigma < 0.7 {
             return m.clone();
         }
-        let mut r = m.blurred(sigma);
+        let mut r = if sigma >= 8.0 { m.blurred_fast(sigma) } else { m.blurred(sigma) };
         r.apply_lut(&Mask::ramp_table(100, 156));
         r
     }
@@ -293,7 +293,7 @@ impl Canvas {
     fn dots(&self, x0: usize, y0: usize, bw: usize, bh: usize, fill: &Mask) -> Mask {
         let step = self.pstep;
         let ang = self.pangle;
-        let blurred = fill.blurred(step * 0.9);
+        let blurred = fill.blurred_fast(step * 0.9);
         let mut m = Mask::new(bw, bh);
         let (dx, dy) = (ang.cos(), ang.sin());
         let (nx, ny) = (-dy, dx);
@@ -493,7 +493,7 @@ impl Canvas {
         }
         let base = self.daub_layer(q, color, op, 1.0, (0.0, 0.0), x0, y0, bw, bh);
 
-        let mut soft = base.blurred((amp * 3.0).max(2.0));
+        let mut soft = base.blurred_fast((amp * 3.0).max(2.0));
         soft.apply_lut(&Mask::ramp_table(128, 255));
 
         for k in 0..2 {

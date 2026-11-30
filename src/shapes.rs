@@ -6,7 +6,7 @@ pub type Pt = (f64, f64);
 pub const TAU: f64 = std::f64::consts::TAU;
 pub const N: usize = 360;
 
-pub const DECOR: &[&str] = &["cookie", "flower", "burst"];
+pub const DECOR: &[&str] = &["cookie", "flower", "burst", "circle_fast"];
 pub const SOFT4: &[&str] = &["cookie", "flower", "burst", "circle"];
 pub const HERO: &[&str] = &["cookie", "flower", "burst", "squircle", "circle"];
 pub const INNER: &[&str] = &["cookie", "flower", "burst", "squircle", "circle", "ngon"];
