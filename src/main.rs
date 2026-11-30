@@ -89,6 +89,10 @@ struct Cli {
     /// Менять обои каждые N минут
     #[arg(long = "loop", value_name = "МИНУТЫ")]
     loop_minutes: Option<f64>,
+
+    /// Макс. сохраняемых файлов в режиме --loop (старые удаляются)
+    #[arg(long, default_value_t = 5)]
+    max_files: usize,
 }
 
 fn random_seed() -> u64 {
@@ -162,7 +166,8 @@ fn run() -> Result<(), String> {
     let apply_mode = cli.apply.clone();
     let opacity = cli.opacity.map(|o| o.clamp(0.05, 1.0));
     let ss = cli.ss.clamp(1, 4);
-    let mut prev_file: Option<PathBuf> = None;
+    let max_files = cli.max_files.clamp(1, 100);
+    let mut prev_files: Vec<PathBuf> = Vec::new();
 
     loop {
         let seed = cli.seed.unwrap_or_else(random_seed);
@@ -208,13 +213,16 @@ fn run() -> Result<(), String> {
             None => break,
             Some(mins) => {
                 if apply_mode != "none" {
-                    if let Some(old) = prev_file.take() {
-                        if old != path {
-                            let _ = std::fs::remove_file(old);
+                    prev_files.push(path.clone());
+                    while prev_files.len() > max_files {
+                        if let Some(old) = prev_files.first() {
+                            if old != &path {
+                                let _ = std::fs::remove_file(old);
+                            }
                         }
+                        prev_files.remove(0);
                     }
                 }
-                prev_file = Some(path);
                 std::thread::sleep(Duration::from_secs_f64((mins * 60.0).max(1.0)));
             }
         }

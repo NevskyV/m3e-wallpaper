@@ -43,7 +43,11 @@ pub fn generate(o: &GenOpts) -> Result<(Vec<u8>, String), String> {
     let mut rng = Rng::new(o.seed);
 
     let scheme_name = if o.scheme == "random" {
-        palette::RANDOM_SCHEMES[rng.index(palette::RANDOM_SCHEMES.len())].to_string()
+        if o.color.is_some() {
+            "expressive".to_string()
+        } else {
+            palette::RANDOM_SCHEMES[rng.index(palette::RANDOM_SCHEMES.len())].to_string()
+        }
     } else {
         o.scheme.clone()
     };
@@ -56,7 +60,8 @@ pub fn generate(o: &GenOpts) -> Result<(Vec<u8>, String), String> {
     let seed_hct = palette::seed_hct(&mut rng, o.color.as_deref())?;
     let scheme = palette::make_scheme(&scheme_name, seed_hct, dark, o.contrast);
     let colors = palette::extract(&scheme);
-    let (bg, pool) = palette::build_palette(&colors, &mut rng)?;
+    let user_color = o.color.is_some();
+    let (bg, pool) = palette::build_palette(&colors, &mut rng, user_color)?;
 
     let layout = if o.layout == "random" {
         pick_weighted(&mut rng, &layouts::LAYOUTS)

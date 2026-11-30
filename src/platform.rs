@@ -117,10 +117,12 @@ mod imp {
         let pictures = std::env::var_os("USERPROFILE")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| std::path::PathBuf::from("."))
-            .join("Pictures");
+            .join("Pictures")
+            .join("M3E_Wallpapers");
+        std::fs::create_dir_all(&pictures).map_err(|e| format!("не удалось создать папку: {e}"))?;
         let fname = path.file_name().ok_or("нет имени файла")?;
         let dest = pictures.join(fname);
-        std::fs::copy(path, &dest).map_err(|e| format!("не удалось скопировать в Pictures: {e}"))?;
+        std::fs::copy(path, &dest).map_err(|e| format!("не удалось скопировать в Pictures/M3E_Wallpapers: {e}"))?;
         Ok(dest)
     }
 

@@ -89,34 +89,15 @@ pub fn extract(s: &DynamicScheme) -> HashMap<&'static str, Rgb> {
 }
 
 /// Выбираем фон и набор акцентных цветов, контрастных к нему.
-pub fn build_palette(colors: &HashMap<&'static str, Rgb>, rng: &mut Rng) -> Result<(Rgb, Vec<Rgb>), String> {
-    let bg_names = [
-        "surface",
-        "surfacecontainerlow",
-        "surfacecontainerhigh",
-        "primarycontainer",
-        "secondarycontainer",
-        "tertiarycontainer",
-        "primary",
-        "primaryfixed",
-    ];
-    let fg_names = [
-        "primary",
-        "secondary",
-        "tertiary",
-        "primarycontainer",
-        "secondarycontainer",
-        "tertiarycontainer",
-        "primaryfixed",
-        "primaryfixeddim",
-        "secondaryfixed",
-        "secondaryfixeddim",
-        "tertiaryfixed",
-        "tertiaryfixeddim",
-        "inverseprimary",
-        "surfacecontainerhighest",
-        "onprimarycontainer",
-    ];
+/// Если user_color задан — приоритизируем primary/primaryfixed как фон.
+pub fn build_palette(colors: &HashMap<&'static str, Rgb>, rng: &mut Rng, user_color: bool) -> Result<(Rgb, Vec<Rgb>), String> {
+    let (bg_names, fg_names) = if user_color {
+        (["primary", "primaryfixed", "primarycontainer", "secondarycontainer", "tertiarycontainer", "surface", "surfacecontainerlow", "surfacecontainerhigh"],
+         ["primary", "secondary", "tertiary", "primarycontainer", "secondarycontainer", "tertiarycontainer", "primaryfixed", "primaryfixeddim", "secondaryfixed", "secondaryfixeddim", "tertiaryfixed", "tertiaryfixeddim", "inverseprimary", "surfacecontainerhighest", "onprimarycontainer"])
+    } else {
+        (["surface", "surfacecontainerlow", "surfacecontainerhigh", "primarycontainer", "secondarycontainer", "tertiarycontainer", "primary", "primaryfixed"],
+         ["primary", "secondary", "tertiary", "primarycontainer", "secondarycontainer", "tertiarycontainer", "primaryfixed", "primaryfixeddim", "secondaryfixed", "secondaryfixeddim", "tertiaryfixed", "tertiaryfixeddim", "inverseprimary", "surfacecontainerhighest", "onprimarycontainer"])
+    };
     let bgs: Vec<Rgb> = bg_names.iter().filter_map(|n| colors.get(n).copied()).collect();
     let fgs: Vec<Rgb> = fg_names.iter().filter_map(|n| colors.get(n).copied()).collect();
     if bgs.is_empty() || fgs.is_empty() {
@@ -131,7 +112,6 @@ pub fn build_palette(colors: &HashMap<&'static str, Rgb>, rng: &mut Rng) -> Resu
         }
     }
     if pool.len() < 3 {
-        // запасной вариант: всё, что не совпадает с фоном
         let alt: Vec<Rgb> = fgs.iter().cloned().filter(|c| *c != bg).collect();
         pool = if alt.is_empty() { fgs.clone() } else { alt };
     }
