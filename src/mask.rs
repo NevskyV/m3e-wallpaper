@@ -66,8 +66,7 @@ impl Mask {
                 xs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
                 let mut wind = 0i32;
                 let mut start = 0.0f64;
-                for k in 0..xs.len() {
-                    let (x, dir) = xs[k];
+                for &(x, dir) in &xs {
                     let prev = wind;
                     wind += dir;
                     if prev == 0 && wind != 0 {
@@ -280,49 +279,48 @@ fn iir_horizontal_pass(buf: &mut [f32], w: usize, h: usize, c: &IirCoeffs) {
         let mut x1 = 0.0f32;
         let mut x2 = 0.0f32;
         let mut x3 = 0.0f32;
-        for x in 0..w {
-            let x0 = row[x];
+        for &x0 in row.iter() {
             let out = a0 * x0 + a1 * x1 + a2 * x2 + a3 * x3 + b1 * y1 + b2 * y2;
             x3 = x2;
             x2 = x1;
             x1 = x0;
             y2 = y1;
             y1 = out;
-            row[x] = out;
         }
+        row.fill(y1);
         y1 = 0.0;
         y2 = 0.0;
         x1 = 0.0;
         x2 = 0.0;
         x3 = 0.0;
-        for x in (0..w).rev() {
-            let x0 = row[x];
+        for &x0 in row.iter().rev() {
             let out = a0 * x0 + a1 * x1 + a2 * x2 + a3 * x3 + b1 * y1 + b2 * y2;
             x3 = x2;
             x2 = x1;
             x1 = x0;
             y2 = y1;
             y1 = out;
-            row[x] = out;
         }
+        row.fill(y1);
     }
 }
 
 fn iir_vertical_pass(buf: &mut [f32], w: usize, h: usize, c: &IirCoeffs) {
     let mut tmp = vec![0f32; w * h];
-    for y in 0..h {
-        for x in 0..w {
-            tmp[x * h + y] = buf[y * w + x];
+    for (y, row) in buf.chunks_exact(w).enumerate() {
+        for (x, &val) in row.iter().enumerate() {
+            tmp[x * h + y] = val;
         }
     }
     iir_horizontal_pass(&mut tmp, h, w, c);
-    for y in 0..h {
-        for x in 0..w {
-            buf[y * w + x] = tmp[x * h + y];
+    for (y, row) in buf.chunks_exact_mut(w).enumerate() {
+        for (x, val) in row.iter_mut().enumerate() {
+            *val = tmp[x * h + y];
         }
     }
 }
 
+#[allow(clippy::unused_self, clippy::unnecessary_wraps, clippy::needless_pass_by_value, unused)]
 fn gaussian_blur_f32(buf: &mut Vec<f32>, w: usize, h: usize, sigma: f64) {
     if w == 0 || h == 0 || sigma <= 0.0 {
         return;

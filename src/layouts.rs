@@ -84,7 +84,7 @@ pub fn scatter(cv: &mut Canvas, hero: bool) {
     }
     sizes.sort_by(|a, b| b.partial_cmp(a).unwrap_or(Ordering::Equal));
 
-    let circle_pts = circle();
+    let circle_pts = circle(64);
     let mut placed: Vec<(f64, f64, f64, Rgb)> = Vec::new();
     for (idx, &r) in sizes.iter().enumerate() {
         let mut best = (0.0f64, 0.0f64);

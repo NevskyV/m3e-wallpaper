@@ -83,6 +83,7 @@ pub struct Canvas {
 }
 
 impl Canvas {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         w: usize,
         h: usize,
@@ -226,10 +227,13 @@ impl Canvas {
                     continue;
                 }
                 let o = (dy * self.pw + dx) * 3;
-                for k in 0..3 {
-                    let cur = self.img[o + k] as i32;
-                    self.img[o + k] = (cur + (c[k] - cur) * a / 255) as u8;
-                }
+                let c0 = c[0]; let c1 = c[1]; let c2 = c[2];
+                let cur0 = self.img[o] as i32;
+                let cur1 = self.img[o + 1] as i32;
+                let cur2 = self.img[o + 2] as i32;
+                self.img[o] = (cur0 + (c0 - cur0) * a / 255).clamp(0, 255) as u8;
+                self.img[o + 1] = (cur1 + (c1 - cur1) * a / 255).clamp(0, 255) as u8;
+                self.img[o + 2] = (cur2 + (c2 - cur2) * a / 255).clamp(0, 255) as u8;
             }
         }
     }
@@ -462,7 +466,7 @@ impl Canvas {
         let mut m = Mask::new(bw, bh);
         let jitter = self.rng.uniform(-0.25, 0.25);
         let ang = self.daub_angle + jitter;
-        let cnt = (((bw * bh) as f64 / (s * s * 700.0)) as i64).max(20).min(500);
+        let cnt = (((bw * bh) as f64 / (s * s * 700.0)) as i64).clamp(20, 500);
         let longest = bw.max(bh) as f64;
         for _ in 0..cnt {
             let cx = self.rng.uniform(0.0, bw as f64);
@@ -549,6 +553,7 @@ impl Canvas {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn shape(&mut self, pts: &[Pt], cx: f64, cy: f64, r: f64, rot: f64, color: Rgb, style: Option<&str>) {
         let st = match style {
             Some(s) => s.to_string(),

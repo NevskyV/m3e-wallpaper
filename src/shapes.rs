@@ -6,11 +6,66 @@ pub type Pt = (f64, f64);
 pub const TAU: f64 = std::f64::consts::TAU;
 pub const N: usize = 360;
 
-pub const DECOR: &[&str] = &["cookie", "flower", "burst", "circle_fast"];
-pub const SOFT4: &[&str] = &["cookie", "flower", "burst", "circle"];
-pub const HERO: &[&str] = &["cookie", "flower", "burst", "squircle", "circle"];
-pub const INNER: &[&str] = &["cookie", "flower", "burst", "squircle", "circle", "ngon"];
-pub const CONC: &[&str] = &["cookie", "flower", "burst", "squircle", "circle"];
+const KINDS: [(&str, f64); 35] = [
+    ("arch", 2.0),
+    ("arrow", 1.0),
+    ("boom", 1.0),
+    ("bun", 1.0),
+    ("burst", 2.0),
+    ("circle", 3.0),
+    ("clamshell", 1.0),
+    ("clover4leaf", 1.0),
+    ("clover8leaf", 1.0),
+    ("cookie12", 2.0),
+    ("cookie4", 2.0),
+    ("cookie6", 2.0),
+    ("cookie7", 2.0),
+    ("cookie9", 2.0),
+    ("diamond", 2.0),
+    ("fan", 1.0),
+    ("flower", 3.0),
+    ("gem", 1.0),
+    ("ghostish", 1.0),
+    ("heart", 1.0),
+    ("oval", 2.0),
+    ("pentagon", 2.0),
+    ("pill", 2.0),
+    ("pixelcircle", 1.0),
+    ("pixeltriangle", 1.0),
+    ("puffy", 1.0),
+    ("puffydiamond", 1.0),
+    ("semicircle", 2.0),
+    ("slanted", 1.0),
+    ("softboom", 1.0),
+    ("softburst", 1.0),
+    ("square", 2.0),
+    ("sunny", 1.0),
+    ("triangle", 2.0),
+    ("verysunny", 1.0),
+];
+
+pub const DECOR: &[&str] = &[
+    "cookie4", "cookie6", "cookie7", "cookie9", "cookie12",
+    "flower", "burst", "circle", "bun", "clover4leaf", "clover8leaf",
+    "sunny", "verysunny", "softburst",
+];
+pub const SOFT4: &[&str] = &[
+    "cookie4", "cookie6", "cookie7", "cookie9", "cookie12",
+    "flower", "burst", "circle", "squircle", "softboom", "softburst",
+];
+pub const HERO: &[&str] = &[
+    "cookie4", "cookie6", "cookie7", "cookie9", "cookie12",
+    "flower", "burst", "squircle", "circle", "gem", "heart", "boom", "bun",
+];
+pub const INNER: &[&str] = &[
+    "cookie4", "cookie6", "cookie7", "cookie9", "cookie12",
+    "flower", "burst", "squircle", "circle", "ngon", "pill", "arch",
+    "diamond", "pentagon", "triangle", "square", "oval",
+];
+pub const CONC: &[&str] = &[
+    "cookie4", "cookie6", "cookie7", "cookie9", "cookie12",
+    "flower", "burst", "squircle", "circle", "pentagon", "triangle", "square",
+];
 
 fn normalize(mut pts: Vec<Pt>, center: bool) -> Vec<Pt> {
     if center {
@@ -35,17 +90,20 @@ fn normalize(mut pts: Vec<Pt>, center: bool) -> Vec<Pt> {
     pts.into_iter().map(|(x, y)| (x / m, y / m)).collect()
 }
 
-fn polar<F: Fn(f64) -> f64>(f: F) -> Vec<Pt> {
-    let mut pts = Vec::with_capacity(N);
-    for i in 0..N {
-        let t = TAU * i as f64 / N as f64;
+fn polar<F: Fn(f64) -> f64>(f: F, vertices: usize) -> Vec<Pt> {
+    let mut pts = Vec::with_capacity(vertices);
+    for i in 0..vertices {
+        let t = TAU * i as f64 / vertices as f64;
         let r = f(t);
         pts.push((r * t.cos(), r * t.sin()));
     }
     normalize(pts, false)
 }
 
-/// Круговое скользящее среднее с окном (2w+1).
+fn polar_fixed<F: Fn(f64) -> f64>(f: F) -> Vec<Pt> {
+    polar(f, N)
+}
+
 pub fn smooth(vals: &[f64], w: usize) -> Vec<f64> {
     let n = vals.len() as i64;
     let wi = w as i64;
@@ -61,7 +119,6 @@ pub fn smooth(vals: &[f64], w: usize) -> Vec<f64> {
     out
 }
 
-/// Срезание углов (алгоритм Чайкина).
 fn chaikin(mut pts: Vec<Pt>, iterations: usize) -> Vec<Pt> {
     for _ in 0..iterations {
         let n = pts.len();
@@ -77,61 +134,22 @@ fn chaikin(mut pts: Vec<Pt>, iterations: usize) -> Vec<Pt> {
     pts
 }
 
-pub fn circle() -> Vec<Pt> {
-    polar(|_t| 1.0)
-}
-
-pub fn cookie(rng: &mut Rng) -> Vec<Pt> {
-    let ns = [6.0f64, 8.0, 9.0, 10.0, 12.0];
-    let n = ns[rng.index(ns.len())];
-    let a = rng.uniform(0.04, 0.09);
-    polar(move |t| 1.0 + a * (n * t).cos())
+pub fn circle(vertices: usize) -> Vec<Pt> {
+    polar(|_t| 1.0, vertices)
 }
 
 pub fn flower(rng: &mut Rng) -> Vec<Pt> {
     let ns = [4.0f64, 5.0, 6.0, 7.0, 8.0];
     let n = ns[rng.index(ns.len())];
     let a = rng.uniform(0.18, 0.32);
-    polar(move |t| 1.0 + a * (n * t).cos())
+    polar_fixed(move |t| 1.0 + a * (n * t).cos())
 }
 
 pub fn burst(rng: &mut Rng) -> Vec<Pt> {
     let n = rng.int(8, 12) as f64;
     let a = rng.uniform(0.06, 0.11);
     let p = rng.uniform(0.6, 0.85);
-    polar(move |t| 1.0 + a * (1.0 - 2.0 * (n * t / 2.0).sin().abs().powf(p)))
-}
-
-pub fn squircle(rng: &mut Rng) -> Vec<Pt> {
-    let k = rng.uniform(3.0, 5.0);
-    let e = 2.0 / k;
-    let mut pts = Vec::with_capacity(N);
-    for i in 0..N {
-        let t = TAU * i as f64 / N as f64;
-        let c = t.cos();
-        let s = t.sin();
-        pts.push((c.abs().powf(e).copysign(c), s.abs().powf(e).copysign(s)));
-    }
-    normalize(pts, false)
-}
-
-pub fn ngon(rng: &mut Rng) -> Vec<Pt> {
-    let sides_list = [3.0f64, 5.0, 6.0];
-    let sides = sides_list[rng.index(3)];
-    let seg = TAU / sides;
-    let mut raw = Vec::with_capacity(N);
-    for i in 0..N {
-        let t = TAU * i as f64 / N as f64;
-        raw.push((PI / sides).cos() / ((t % seg) - PI / sides).cos());
-    }
-    let w = rng.int(22, 38) as usize;
-    let r = smooth(&raw, w);
-    let mut pts = Vec::with_capacity(N);
-    for i in 0..N {
-        let t = TAU * i as f64 / N as f64;
-        pts.push((r[i] * t.cos(), r[i] * t.sin()));
-    }
-    normalize(pts, false)
+    polar_fixed(move |t| 1.0 + a * (1.0 - 2.0 * (n * t / 2.0).sin().abs().powf(p)))
 }
 
 pub fn pill(rng: &mut Rng) -> Vec<Pt> {
@@ -161,7 +179,183 @@ pub fn arch(rng: &mut Rng) -> Vec<Pt> {
     normalize(chaikin(pts, 3), true)
 }
 
-/// Таблетка заданной длины и толщины с центром в нуле (в пикселях, не нормализована).
+pub fn diamond(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| (t.cos().abs() + t.sin().abs()).max(1e-9))
+}
+
+pub fn pentagon(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| {
+        let sides = 5.0;
+        let seg = TAU / sides;
+        (PI / sides).cos() / ((t % seg) - PI / sides).cos()
+    })
+}
+
+pub fn triangle(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| {
+        let sides = 3.0;
+        let seg = TAU / sides;
+        (PI / sides).cos() / ((t % seg) - PI / sides).cos()
+    })
+}
+
+pub fn square(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| (t.cos().abs().max(t.sin().abs())).max(1e-9))
+}
+
+pub fn oval(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| {
+        let rx = 1.0;
+        let ry = 0.7;
+        (rx * rx * ry * ry / (rx * rx * t.sin() * t.sin() + ry * ry * t.cos() * t.cos())).sqrt()
+    })
+}
+
+pub fn semicircle(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| if t.sin() >= 0.0 { 1.0 } else { 0.0 })
+}
+
+pub fn clamshell(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| {
+        let r = (1.0 + 0.3 * (2.0 * t).cos()).max(0.0);
+        if t.sin() >= 0.0 { r } else { 0.0 }
+    })
+}
+
+pub fn clover4leaf(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| (2.0 * t).cos().abs().max(0.3))
+}
+
+pub fn clover8leaf(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| (4.0 * t).cos().abs().max(0.2))
+}
+
+pub fn cookie4(_rng: &mut Rng) -> Vec<Pt> {
+    let a = 0.06;
+    polar_fixed(move |t| 1.0 + a * (4.0 * t).cos())
+}
+
+pub fn cookie6(_rng: &mut Rng) -> Vec<Pt> {
+    let a = 0.06;
+    polar_fixed(move |t| 1.0 + a * (6.0 * t).cos())
+}
+
+pub fn cookie7(_rng: &mut Rng) -> Vec<Pt> {
+    let a = 0.06;
+    polar_fixed(move |t| 1.0 + a * (7.0 * t).cos())
+}
+
+pub fn cookie9(_rng: &mut Rng) -> Vec<Pt> {
+    let a = 0.06;
+    polar_fixed(move |t| 1.0 + a * (9.0 * t).cos())
+}
+
+pub fn cookie12(_rng: &mut Rng) -> Vec<Pt> {
+    let a = 0.05;
+    polar_fixed(move |t| 1.0 + a * (12.0 * t).cos())
+}
+
+pub fn fan(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| {
+        if t.sin() >= 0.0 { 1.0 } else { 0.2 + 0.8 * t.cos().abs() }
+    })
+}
+
+pub fn gem(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| {
+        let r = (t.cos().abs() + t.sin().abs()).max(1e-9);
+        0.5 + 0.5 * r
+    })
+}
+
+pub fn ghostish(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| 1.0 + 0.15 * (3.0 * t).sin() * (1.0 - t.sin().abs()))
+}
+
+pub fn heart(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| {
+        let x = t.cos();
+        let y = t.sin();
+        (x * x + y * y - 0.5 * x * (x * x).sqrt()).max(0.0)
+    })
+}
+
+pub fn pixelcircle(_rng: &mut Rng) -> Vec<Pt> {
+    polar(|_t| 1.0, 16)
+}
+
+pub fn pixeltriangle(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| {
+        let sides = 3.0;
+        let seg = TAU / sides;
+        (PI / sides).cos() / ((t % seg) - PI / sides).cos()
+    })
+}
+
+pub fn puffy(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| 1.0 + 0.12 * (5.0 * t).sin() * (1.0 - 0.5 * t.cos().abs()))
+}
+
+pub fn puffydiamond(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| {
+        let base = (t.cos().abs() + t.sin().abs()).max(1e-9);
+        base * (1.0 + 0.1 * (4.0 * t).sin())
+    })
+}
+
+pub fn slanted(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| {
+        let c = t.cos();
+        let s = t.sin();
+        (c.abs().powf(4.0) + s.abs().powf(4.0)).powf(0.25) * (1.0 + 0.15 * (c * s).signum())
+    })
+}
+
+pub fn softboom(_rng: &mut Rng) -> Vec<Pt> {
+    let n = 8.0;
+    let a = 0.05;
+    polar_fixed(move |t| 1.0 + a * (1.0 - 2.0 * (n * t / 2.0).sin().abs().powf(1.5)))
+}
+
+pub fn softburst(_rng: &mut Rng) -> Vec<Pt> {
+    let n = 10.0;
+    let a = 0.08;
+    polar_fixed(move |t| 1.0 + a * (1.0 - 2.0 * (n * t / 2.0).sin().abs().powf(1.2)))
+}
+
+pub fn sunny(_rng: &mut Rng) -> Vec<Pt> {
+    let rays = 12.0;
+    let a = 0.3;
+    polar_fixed(move |t| 1.0 + a * (rays * t).cos().abs())
+}
+
+pub fn verysunny(_rng: &mut Rng) -> Vec<Pt> {
+    let rays = 24.0;
+    let a = 0.4;
+    polar_fixed(move |t| 1.0 + a * (rays * t).cos().abs())
+}
+
+pub fn boom(_rng: &mut Rng) -> Vec<Pt> {
+    let n = 12.0;
+    let a = 0.15;
+    polar_fixed(move |t| 1.0 + a * (1.0 - 2.0 * (n * t / 2.0).sin().abs().powf(0.5)))
+}
+
+pub fn bun(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| {
+        let y = t.sin();
+        0.7 + 0.3 * y.abs() + 0.15 * (3.0 * t).cos()
+    })
+}
+
+pub fn arrow(_rng: &mut Rng) -> Vec<Pt> {
+    polar_fixed(|t| {
+        let c = t.cos();
+        let s = t.sin();
+        if c >= 0.0 { 1.0 - 0.5 * s.abs() } else { 0.3 }
+    })
+}
+
 pub fn stadium(length: f64, thickness: f64) -> Vec<Pt> {
     let r = thickness / 2.0;
     let h = ((length - thickness) / 2.0).max(0.0);
@@ -178,7 +372,6 @@ pub fn stadium(length: f64, thickness: f64) -> Vec<Pt> {
     pts
 }
 
-/// Скруглённый прямоугольник (в пикселях).
 pub fn rounded_rect(x0: f64, y0: f64, x1: f64, y1: f64, r: f64) -> Vec<Pt> {
     let seg = 14;
     let mut pts = Vec::with_capacity(4 * (seg + 1));
@@ -197,18 +390,6 @@ pub fn rounded_rect(x0: f64, y0: f64, x1: f64, y1: f64, r: f64) -> Vec<Pt> {
     pts
 }
 
-const KINDS: [(&str, f64); 8] = [
-    ("cookie", 3.0),
-    ("flower", 3.0),
-    ("burst", 2.0),
-    ("squircle", 2.0),
-    ("ngon", 2.0),
-    ("pill", 1.0),
-    ("arch", 1.0),
-    ("circle", 1.0),
-];
-
-/// Случайная форма; `kinds` ограничивает набор допустимых видов.
 pub fn make_shape(rng: &mut Rng, kinds: Option<&[&str]>) -> (&'static str, Vec<Pt>) {
     let mut names: Vec<&'static str> = Vec::new();
     let mut weights: Vec<f64> = Vec::new();
@@ -223,19 +404,47 @@ pub fn make_shape(rng: &mut Rng, kinds: Option<&[&str]>) -> (&'static str, Vec<P
         }
     }
     if names.is_empty() {
-        return ("circle", circle());
+        return ("circle", circle(64));
     }
     let i = rng.weighted(&weights);
     let kind = names[i];
     let pts = match kind {
-        "cookie" => cookie(rng),
-        "flower" => flower(rng),
-        "burst" => burst(rng),
-        "squircle" => squircle(rng),
-        "ngon" => ngon(rng),
-        "pill" => pill(rng),
         "arch" => arch(rng),
-        _ => circle(),
+        "arrow" => arrow(rng),
+        "boom" => boom(rng),
+        "bun" => bun(rng),
+        "burst" => burst(rng),
+        "circle" => circle(64),
+        "clamshell" => clamshell(rng),
+        "clover4leaf" => clover4leaf(rng),
+        "clover8leaf" => clover8leaf(rng),
+        "cookie12" => cookie12(rng),
+        "cookie4" => cookie4(rng),
+        "cookie6" => cookie6(rng),
+        "cookie7" => cookie7(rng),
+        "cookie9" => cookie9(rng),
+        "diamond" => diamond(rng),
+        "fan" => fan(rng),
+        "flower" => flower(rng),
+        "gem" => gem(rng),
+        "ghostish" => ghostish(rng),
+        "heart" => heart(rng),
+        "oval" => oval(rng),
+        "pentagon" => pentagon(rng),
+        "pill" => pill(rng),
+        "pixelcircle" => pixelcircle(rng),
+        "pixeltriangle" => pixeltriangle(rng),
+        "puffy" => puffy(rng),
+        "puffydiamond" => puffydiamond(rng),
+        "semicircle" => semicircle(rng),
+        "slanted" => slanted(rng),
+        "softboom" => softboom(rng),
+        "softburst" => softburst(rng),
+        "square" => square(rng),
+        "sunny" => sunny(rng),
+        "triangle" => triangle(rng),
+        "verysunny" => verysunny(rng),
+        _ => circle(64),
     };
     (kind, pts)
 }
