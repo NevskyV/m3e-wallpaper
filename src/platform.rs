@@ -113,26 +113,12 @@ mod imp {
         Ok(())
     }
 
-    fn copy_to_pictures(path: &Path) -> Result<std::path::PathBuf, String> {
-        let pictures = std::env::var_os("USERPROFILE")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| std::path::PathBuf::from("."))
-            .join("Pictures")
-            .join("M3E_Wallpapers");
-        std::fs::create_dir_all(&pictures).map_err(|e| format!("не удалось создать папку: {e}"))?;
-        let fname = path.file_name().ok_or("нет имени файла")?;
-        let dest = pictures.join(fname);
-        std::fs::copy(path, &dest).map_err(|e| format!("не удалось скопировать в Pictures/M3E_Wallpapers: {e}"))?;
-        Ok(dest)
-    }
-
     pub fn set_lock(path: &Path) -> Result<String, String> {
         if let Err(e) = ensure_lock_screen_picture_mode() {
             eprintln!("Предупреждение: не удалось проверить/установить режим экрана блокировки: {e}");
         }
 
-        let abs = std::path::absolute(path).map_err(|e| e.to_string())?;
-        let lock_path = copy_to_pictures(&abs)?;
+        let lock_path = std::path::absolute(path).map_err(|e| e.to_string())?;
         let path_str: String = lock_path.to_string_lossy().to_string();
         let hs = HSTRING::from(path_str.as_str());
         let file = StorageFile::GetFileFromPathAsync(&hs)

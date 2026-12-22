@@ -11,6 +11,7 @@ license = "MIT"
 clap = { version = "4", features = ["derive"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 material-color-utilities-rust = "0.1"
+material-shapes = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Foundation", "Storage", "Storage_Streams", "System_UserProfile"] }

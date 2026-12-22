@@ -1,5 +1,5 @@
 use crate::canvas::{color_dist, Canvas, Contour, Rgb};
-use crate::shapes::{circle, make_shape, rounded_rect, stadium, Pt, CONC, DECOR, HERO, INNER, N, SOFT4, TAU};
+use crate::shapes::{make_shape, rounded_rect, stadium, Pt, CONC, DECOR, HERO, INNER, N, SOFT4, TAU};
 use std::cmp::Ordering;
 use std::f64::consts::PI;
 
@@ -84,7 +84,11 @@ pub fn scatter(cv: &mut Canvas, hero: bool) {
     }
     sizes.sort_by(|a, b| b.partial_cmp(a).unwrap_or(Ordering::Equal));
 
-    let circle_pts = circle(64);
+    // Create a simple circle for decorative dots (no RNG needed)
+    let circle_pts: Vec<Pt> = (0..64).map(|i| {
+        let t = TAU * i as f64 / 64.0;
+        (t.cos(), t.sin())
+    }).collect();
     let mut placed: Vec<(f64, f64, f64, Rgb)> = Vec::new();
     for (idx, &r) in sizes.iter().enumerate() {
         let mut best = (0.0f64, 0.0f64);
